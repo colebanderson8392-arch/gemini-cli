@@ -10,7 +10,9 @@ import { type CommandContext } from './types.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import * as versionUtils from '../../utils/version.js';
 import { MessageType } from '../types.js';
-import { IdeClient } from '@google/gemini-cli-core';
+import { AuthType, IdeClient } from '@google/gemini-cli-core';
+
+const mockGetCodeAssistServer = vi.hoisted(() => vi.fn());
 
 vi.mock('@google/gemini-cli-core', async (importOriginal) => {
   const actual =
@@ -25,6 +27,7 @@ vi.mock('@google/gemini-cli-core', async (importOriginal) => {
     UserAccountManager: vi.fn().mockImplementation(() => ({
       getCachedGoogleAccount: vi.fn().mockReturnValue('test-email@example.com'),
     })),
+    getCodeAssistServer: mockGetCodeAssistServer,
   };
 });
 
@@ -48,7 +51,7 @@ describe('aboutCommand', () => {
           merged: {
             security: {
               auth: {
-                selectedType: 'test-auth',
+                selectedType: AuthType.USE_VERTEX_AI,
               },
             },
           },
@@ -63,6 +66,7 @@ describe('aboutCommand', () => {
     vi.spyOn(mockContext.services.config!, 'getModel').mockReturnValue(
       'test-model',
     );
+    mockGetCodeAssistServer.mockReturnValue(undefined);
     process.env['GOOGLE_CLOUD_PROJECT'] = 'test-gcp-project';
     Object.defineProperty(process, 'platform', {
       value: 'test-os',
@@ -98,7 +102,7 @@ describe('aboutCommand', () => {
         osVersion: 'test-os',
         sandboxEnv: 'no sandbox',
         modelVersion: 'test-model',
-        selectedAuthType: 'test-auth',
+        selectedAuthType: AuthType.USE_VERTEX_AI,
         gcpProject: 'test-gcp-project',
         ideClient: 'test-ide',
         userEmail: 'test-email@example.com',
@@ -159,9 +163,32 @@ describe('aboutCommand', () => {
         osVersion: 'test-os',
         sandboxEnv: 'no sandbox',
         modelVersion: 'test-model',
-        selectedAuthType: 'test-auth',
+        selectedAuthType: AuthType.USE_VERTEX_AI,
         gcpProject: 'test-gcp-project',
         ideClient: '',
+      }),
+      expect.any(Number),
+    );
+  });
+
+  it('should show the active Code Assist project for OAuth auth types', async () => {
+    mockContext.services.settings.merged.security!.auth!.selectedType =
+      AuthType.LOGIN_WITH_GOOGLE;
+    mockGetCodeAssistServer.mockReturnValue({
+      projectId: 'server-gcp-project',
+    });
+
+    process.env['SANDBOX'] = '';
+    if (!aboutCommand.action) {
+      throw new Error('The about command must have an action.');
+    }
+
+    await aboutCommand.action(mockContext, '');
+
+    expect(mockContext.ui.addItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedAuthType: AuthType.LOGIN_WITH_GOOGLE,
+        gcpProject: 'server-gcp-project',
       }),
       expect.any(Number),
     );
