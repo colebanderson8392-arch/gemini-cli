@@ -24,7 +24,11 @@ export async function createCodeAssistContentGenerator(
     authType === AuthType.COMPUTE_ADC
   ) {
     const authClient = await getOauthClient(authType, config);
-    const userData = await setupUser(authClient);
+    const userData = await setupUser(authClient, {
+      // For Google OAuth, do not force host GOOGLE_CLOUD_PROJECT unless
+      // Code Assist explicitly requires a user-provided project.
+      preferEnvProjectId: authType === AuthType.COMPUTE_ADC,
+    });
     return new CodeAssistServer(
       authClient,
       userData.projectId,

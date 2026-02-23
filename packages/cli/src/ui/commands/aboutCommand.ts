@@ -10,9 +10,11 @@ import { CommandKind } from './types.js';
 import process from 'node:process';
 import { MessageType, type HistoryItemAbout } from '../types.js';
 import {
+  AuthType,
   IdeClient,
   UserAccountManager,
   debugLogger,
+  getCodeAssistServer,
 } from '@google/gemini-cli-core';
 
 export const aboutCommand: SlashCommand = {
@@ -33,7 +35,12 @@ export const aboutCommand: SlashCommand = {
     const cliVersion = await getCliVersion();
     const selectedAuthType =
       context.services.settings.merged.security?.auth?.selectedType || '';
-    const gcpProject = process.env['GOOGLE_CLOUD_PROJECT'] || '';
+    const gcpProject =
+      selectedAuthType === AuthType.USE_VERTEX_AI
+        ? process.env['GOOGLE_CLOUD_PROJECT'] ||
+          process.env['GOOGLE_CLOUD_PROJECT_ID'] ||
+          ''
+        : getCodeAssistServer(context.services.config!)?.projectId || '';
     const ideClient = await getIdeClientName(context);
 
     const userAccountManager = new UserAccountManager();

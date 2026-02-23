@@ -90,6 +90,57 @@ describe('setupUser for existing user', () => {
     });
   });
 
+  it('should ignore env project on first pass when preferEnvProjectId is false', async () => {
+    vi.stubEnv('GOOGLE_CLOUD_PROJECT', 'env-project');
+    mockLoad.mockResolvedValue({
+      cloudaicompanionProject: 'server-project',
+      currentTier: mockPaidTier,
+    });
+    await setupUser({} as OAuth2Client, { preferEnvProjectId: false });
+    expect(CodeAssistServer).toHaveBeenCalledWith(
+      {},
+      undefined,
+      {},
+      '',
+      undefined,
+    );
+  });
+
+  it('should retry with env project when preferEnvProjectId is false and ProjectIdRequiredError is thrown', async () => {
+    vi.stubEnv('GOOGLE_CLOUD_PROJECT', 'env-project');
+    let callCount = 0;
+    vi.mocked(CodeAssistServer).mockImplementation(() => {
+      callCount++;
+      if (callCount === 1) {
+        throw new ProjectIdRequiredError();
+      }
+      return {
+        loadCodeAssist: mockLoad,
+        onboardUser: mockOnboardUser,
+      } as unknown as CodeAssistServer;
+    });
+    mockLoad.mockResolvedValue({
+      cloudaicompanionProject: 'server-project',
+      currentTier: mockPaidTier,
+    });
+    const userData = await setupUser({} as OAuth2Client, {
+      preferEnvProjectId: false,
+    });
+    expect(CodeAssistServer).toHaveBeenCalledTimes(2);
+    expect(CodeAssistServer).toHaveBeenNthCalledWith(
+      2,
+      {},
+      'env-project',
+      {},
+      '',
+      undefined,
+    );
+    expect(userData).toEqual({
+      projectId: 'server-project',
+      userTier: 'standard-tier',
+    });
+  });
+
   it('should throw ProjectIdRequiredError when no project ID is available', async () => {
     vi.stubEnv('GOOGLE_CLOUD_PROJECT', '');
     // And the server itself requires a project ID internally
